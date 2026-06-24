@@ -1,5 +1,6 @@
 package com.kvstore.raft;
 
+import com.google.gson.Gson;
 import com.kvstore.config.ClusterConfig;
 import com.kvstore.config.NodeConfig;
 
@@ -42,6 +43,7 @@ public class RaftNode {
     private ScheduledFuture<?> heartbeatTimer;
     private final Random random = new Random();
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final Gson gson = new Gson();
 
     private Consumer<LogEntry> stateMachineApplier;
     private final Object lock = new Object();
@@ -350,10 +352,7 @@ public class RaftNode {
 
         try {
             String url = "http://" + peer.getHost() + ":" + peer.getPort() + "/raft/request-vote";
-            String json = String.format(
-                    "{\"term\":%d,\"candidateId\":\"%s\",\"lastLogIndex\":%d,\"lastLogTerm\":%d}",
-                    request.getTerm(), request.getCandidateId(),
-                    request.getLastLogIndex(), request.getLastLogTerm());
+            String json = gson.toJson(request);
 
             String responseBody = httpPost(url, json);
             if (responseBody == null) return null;
@@ -371,22 +370,7 @@ public class RaftNode {
 
         try {
             String url = "http://" + peer.getHost() + ":" + peer.getPort() + "/raft/append-entries";
-            StringBuilder entriesJson = new StringBuilder("[");
-            for (int i = 0; i < request.getEntries().size(); i++) {
-                if (i > 0) entriesJson.append(",");
-                LogEntry e = request.getEntries().get(i);
-                entriesJson.append(String.format(
-                        "{\"term\":%d,\"command\":\"%s\",\"key\":\"%s\",\"value\":\"%s\"}",
-                        e.getTerm(), e.getCommand(), e.getKey(),
-                        e.getValue() != null ? e.getValue() : ""));
-            }
-            entriesJson.append("]");
-
-            String json = String.format(
-                    "{\"term\":%d,\"leaderId\":\"%s\",\"prevLogIndex\":%d,\"prevLogTerm\":%d,\"entries\":%s,\"leaderCommit\":%d}",
-                    request.getTerm(), request.getLeaderId(),
-                    request.getPrevLogIndex(), request.getPrevLogTerm(),
-                    entriesJson, request.getLeaderCommit());
+            String json = gson.toJson(request);
 
             String responseBody = httpPost(url, json);
             if (responseBody == null) return null;
@@ -431,35 +415,11 @@ public class RaftNode {
     }
 
     private RequestVoteResponse parseRequestVoteResponse(String json) {
-        int term = extractInt(json, "term");
-        boolean granted = extractBoolean(json, "voteGranted");
-        return new RequestVoteResponse(term, granted);
+        return gson.fromJson(json, RequestVoteResponse.class);
     }
 
     private AppendEntriesResponse parseAppendEntriesResponse(String json) {
-        int term = extractInt(json, "term");
-        boolean success = extractBoolean(json, "success");
-        int mi = extractInt(json, "matchIndex");
-        return new AppendEntriesResponse(term, success, mi);
-    }
-
-    private int extractInt(String json, String key) {
-        String search = "\"" + key + "\":";
-        int idx = json.indexOf(search);
-        if (idx < 0) return 0;
-        int start = idx + search.length();
-        int end = start;
-        while (end < json.length() && (Character.isDigit(json.charAt(end)) || json.charAt(end) == '-')) {
-            end++;
-        }
-        return Integer.parseInt(json.substring(start, end));
-    }
-
-    private boolean extractBoolean(String json, String key) {
-        String search = "\"" + key + "\":";
-        int idx = json.indexOf(search);
-        if (idx < 0) return false;
-        return json.substring(idx + search.length()).trim().startsWith("true");
+        return gson.fromJson(json, AppendEntriesResponse.class);
     }
 
     private List<String> getPeerIds() {

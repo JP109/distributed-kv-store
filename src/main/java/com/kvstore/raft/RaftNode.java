@@ -321,9 +321,10 @@ public class RaftNode {
             return CompletableFuture.completedFuture(false);
         }
 
+        final int entryIndex;
         synchronized (lock) {
             log.add(entry);
-            int entryIndex = log.size() - 1;
+            entryIndex = log.size() - 1;
             logger.info("Leader " + nodeId + " appended entry at index " + entryIndex);
         }
 
@@ -332,7 +333,7 @@ public class RaftNode {
         return CompletableFuture.supplyAsync(() -> {
             long deadline = System.currentTimeMillis() + 5000;
             while (System.currentTimeMillis() < deadline) {
-                if (commitIndex >= log.size() - 1) {
+                if (commitIndex >= entryIndex) {
                     return true;
                 }
                 try {
